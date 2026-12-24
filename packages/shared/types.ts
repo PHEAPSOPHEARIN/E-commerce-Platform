@@ -1,7 +1,36 @@
 // Types shared by web, admin and mobile. Import with `import type` only:
 // these are erased at build time, so no app needs to bundle this folder.
 
-export type Role = 'customer' | 'admin';
+export type Role = 'customer' | 'staff' | 'admin';
+
+export type Permission = 'products' | 'categories' | 'brands' | 'promotions' | 'orders';
+
+export interface AccessRole {
+  id: number;
+  name: string;
+  permissions: Permission[];
+}
+
+/** A category or a brand. */
+export interface Named {
+  id: number;
+  name: string;
+  productCount: number;
+}
+
+export interface Promotion {
+  id: number;
+  name: string;
+  percent: number;
+  category: string | null;
+  brand: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  active: boolean;
+  appliesTo: 'all' | 'category' | 'brand' | 'specific_products';
+  /** How many products were hand-picked, for 'specific_products'. */
+  productCount: number;
+}
 
 export type OrderStatus =
   | 'pending'
@@ -15,6 +44,7 @@ export interface User {
   email: string;
   name: string;
   role: Role;
+  staffRole?: AccessRole | null;
   createdAt: string;
 }
 
@@ -28,9 +58,19 @@ export interface Product {
   name: string;
   description: string;
   category: string;
+  brand: string | null;
+  /** Set while a promotion is running. */
+  salePriceCents: number | null;
   priceCents: number;
   stock: number;
   imageUrl: string | null;
+  createdAt: string;
+}
+
+/** Sales from orders that were not cancelled. Months are "YYYY-MM" in UTC. */
+export interface ProductSales {
+  products: { productId: number; units: number; revenueCents: number }[];
+  months: { month: string; units: number; revenueCents: number }[];
 }
 
 export interface Page<T> {
@@ -61,7 +101,13 @@ export interface OrderItem {
 
 export interface Order {
   id: number;
+  orderNo: string;
   status: OrderStatus;
+  paymentStatus: string;
+  subtotalCents: number;
+  discountCents: number;
+  shippingFeeCents: number;
+  taxCents: number;
   totalCents: number;
   shippingName: string;
   phone: string;
