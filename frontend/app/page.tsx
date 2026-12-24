@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
-import type { Page, Product } from '../../packages/shared/types';
+import type { Category, Page, Product } from '../../packages/shared/types';
 import { ProductCard } from './cards';
 import { t } from './i18n';
 import { api } from './lib';
@@ -22,14 +22,15 @@ const BANNERS = [
 
 function Shop() {
   const search = useSearchParams().get('search') ?? '';
-  const [categories, setCategories] = useState<string[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [category, setCategory] = useState('');
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<Page<Product>>();
   const [message, setMessage] = useState('');
 
   useEffect(() => {
-    api<string[]>('/products/categories').then(setCategories).catch(() => {});
+    // Categories with something to buy.
+    api<Category[]>('/categories').then((all) => setCategories(all.filter((c) => c.productCount))).catch(() => {});
   }, []);
   useEffect(() => setPage(1), [search, category]);
   useEffect(() => {
@@ -62,8 +63,8 @@ function Shop() {
       </section>
 
       <section id="categories" className="categories">
-        {categories.map((name) => (
-          <button key={name} className={name === category ? 'on' : ''} onClick={() => setCategory(name === category ? '' : name)}>
+        {categories.map(({ id, name, slug }) => (
+          <button key={id} className={slug === category ? 'on' : ''} onClick={() => setCategory(slug === category ? '' : slug)}>
             <span>{ICONS[name] ? <img src={`/viva/cat-${ICONS[name]}.png`} alt="" /> : name[0]}</span>
             {name}
           </button>
@@ -74,7 +75,7 @@ function Shop() {
       </section>
 
       <section id="products" className="panel">
-        <h2>{search ? t('Results for “{search}”', { search }) : category || t('Top Picks For You ✨')}</h2>
+        <h2>{search ? t('Results for “{search}”', { search }) : categories.find((c) => c.slug === category)?.name || t('Top Picks For You ✨')}</h2>
         {message && <p className="error">{message}</p>}
         {!result && !message && <p className="muted">{t('Loading…')}</p>}
         {result?.total === 0 && <p className="muted">{t('No products found.')}</p>}

@@ -100,13 +100,28 @@ th, td { text-align: left; padding: 12px 14px; border-top: 1px solid var(--edge)
 th { border-top: 0; font-size: 12px; color: var(--muted); text-transform: uppercase; }
 td button { padding: 6px 12px; margin-right: 6px; font-size: 13px; }
 .badge { padding: 3px 12px; border-radius: 99px; font-size: 12px; font-weight: 700; }
-.badge.pending { background: #fef3c7; color: #92400e; }
-.badge.confirmed { background: #dbeafe; color: #1e40af; }
+.badge.pending_payment { background: #fef3c7; color: #92400e; }
+.badge.paid { background: #dbeafe; color: #1e40af; }
 .badge.shipped { background: #ede9fe; color: #5b21b6; }
 .badge.delivered { background: #dcfce7; color: #166534; }
 .badge.cancelled { background: #fee2e2; color: #991b1b; }
+.badge.refunded { background: #e5e7eb; color: #374151; }
+.badge.pending { background: #fef3c7; color: #92400e; }
+.badge.approved { background: #dcfce7; color: #166534; }
+.badge.rejected { background: #fee2e2; color: #991b1b; }
+.badge + .badge { margin-left: 6px; }
 
 /* Khmer marks sit above and below the letters: give lines room and never space letters apart. */
 :lang(km) body { line-height: 1.7; }
 :lang(km) *:not(.logo, .logo *) { letter-spacing: normal; }
 .topbar .language { background: transparent; color: #fff; border: 1px solid rgb(255 255 255 / .45); border-radius: 99px; padding: 1px 12px; font-size: 12px; }
+
+.options { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.box h2 { font-size: 18px; margin-bottom: 10px; }
+.qr { display: block; width: min(280px, 100%); margin: 0 auto 10px; border-radius: 10px; background: #fff; }
+.google { display: flex; justify-content: center; }
+.bank { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin-bottom: 10px; }
+.bank dt { color: var(--muted); }
+.bank dd { font-weight: 700; overflow-wrap: anywhere; }
+.form .box.form, .box.form { margin: 0; max-width: none; }

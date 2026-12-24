@@ -1,24 +1,29 @@
 'use client';
 
 import { useCallback, useState } from 'react';
-import type { Order, User } from '../../../../packages/shared/types';
+import type { Order, Role, User } from '../../../../packages/shared/types';
 import { date, t } from '../../i18n';
-import { money } from '../../lib';
+import { api, money, useStore } from '../../lib';
 import { fetchAll, Pager } from '../ui';
 import { useLoad } from '../use-load';
 
 export default function CustomersAdmin() {
+  const { user: me } = useStore();
   const [page, setPage] = useState(1);
   const load = useCallback(async () => {
-    const [users, orders] = await Promise.all([fetchAll<User>('/users'), fetchAll<Order & { userId: number }>('/orders')]);
-    return users
-      .filter((user) => user.role === 'customer')
-      .map((user) => {
-        const own = orders.filter((order) => order.userId === user.id && order.status !== 'cancelled');
-        return { ...user, orders: own.length, spent: own.reduce((sum, order) => sum + order.totalCents, 0) };
-      });
+    const [users, orders] = await Promise.all([fetchAll<User>('/users'), fetchAll<Order>('/orders')]);
+    return users.map((user) => {
+      const own = orders.filter((o) => o.user?.id === user.id && ['paid', 'shipped', 'delivered'].includes(o.status));
+      return { ...user, orders: own.length, spent: own.reduce((sum, order) => sum + order.totalCents, 0) };
+    });
   }, []);
-  const { data, message } = useLoad(load);
+  const { data, message, busy, run } = useLoad(load);
+
+  function give(user: User, role: Role) {
+    if (confirm(t('Change {name} to "{role}"?', { name: user.name, role: t(role) }))) {
+      run(() => api(`/users/${user.id}/role`, 'PATCH', { role }));
+    }
+  }
 
   return (
     <>
@@ -32,7 +37,7 @@ export default function CustomersAdmin() {
       <div className="table">
         <table>
           <thead>
-            <tr><th>{t('Name')}</th><th>{t('Email')}</th><th>{t('Joined')}</th><th>{t('Orders')}</th><th>{t('Spent')}</th></tr>
+            <tr><th>{t('Name')}</th><th>{t('Email')}</th><th>{t('Joined')}</th><th>{t('Paid orders')}</th><th>{t('Spent')}</th><th>{t('Role')}</th></tr>
           </thead>
           <tbody>
             {data?.slice((page - 1) * 10, page * 10).map((user) => (
@@ -42,9 +47,20 @@ export default function CustomersAdmin() {
                 <td>{date(user.createdAt)}</td>
                 <td>{user.orders}</td>
                 <td>{money(user.spent)}</td>
+                <td>
+                  <select
+                    aria-label={t('Role of {name}', { name: user.name })}
+                    disabled={busy || user.id === me?.id}
+                    value={user.role}
+                    onChange={(e) => give(user, e.target.value as Role)}
+                  >
+                    <option value="customer">{t('Customer')}</option>
+                    <option value="admin">{t('Admin')}</option>
+                  </select>
+                </td>
               </tr>
             ))}
-            {data?.length === 0 && <tr><td colSpan={5} className="muted">{t('No customers yet.')}</td></tr>}
+            {data?.length === 0 && <tr><td colSpan={6} className="muted">{t('No customers yet.')}</td></tr>}
           </tbody>
         </table>
       </div>

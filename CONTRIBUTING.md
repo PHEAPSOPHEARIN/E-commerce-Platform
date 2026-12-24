@@ -2,12 +2,12 @@
 
 ## First-time setup
 
-You need Node.js 22 and PostgreSQL or MySQL.
+You need Node.js 22 and PostgreSQL.
 
 ```bash
 cd backend
 npm install
-cp .env.example .env   # fill in DB_PASSWORD, JWT_SECRET and ADMIN_PASSWORD
+cp .env.example .env   # fill in DB_PASSWORD, ADMIN_PASSWORD and PAYMENT_WEBHOOK_SECRET
 npm run setup          # creates the database, admin account and sample data
 npm run dev            # http://localhost:4000/api
 ```

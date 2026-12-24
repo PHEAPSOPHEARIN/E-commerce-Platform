@@ -7,7 +7,7 @@ import { t } from '../../i18n';
 import { fetchAll, Pager } from '../ui';
 import { useLoad } from '../use-load';
 
-const TABS: ('all' | OrderStatus)[] = ['all', 'pending', 'confirmed', 'shipped', 'delivered', 'cancelled'];
+const TABS: ('all' | OrderStatus)[] = ['all', 'pending_payment', 'paid', 'shipped', 'delivered', 'cancelled', 'refunded'];
 
 export default function OrdersAdmin() {
   const [tab, setTab] = useState<(typeof TABS)[number]>('all');
@@ -23,7 +23,7 @@ export default function OrdersAdmin() {
       <div className="head">
         <div>
           <h1>{t('Orders')}</h1>
-          <p>{t('Confirm, ship and deliver customer orders')}</p>
+          <p>{t('Take payment, ship and deliver customer orders')}</p>
         </div>
         <button className="light" onClick={reload}>{t('Refresh')}</button>
       </div>
@@ -31,7 +31,7 @@ export default function OrdersAdmin() {
       <div className="bar">
         <div className="tools">
           {TABS.map((status) => (
-            <button key={status} className={status === tab ? 'tab on' : 'tab'} style={{ textTransform: 'capitalize' }} onClick={() => { setTab(status); setPage(1); }}>
+            <button key={status} className={status === tab ? 'tab on' : 'tab'} onClick={() => { setTab(status); setPage(1); }}>
               {t(status)} ({matching(status).length})
             </button>
           ))}

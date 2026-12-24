@@ -36,13 +36,15 @@ export function Header() {
     const term = String(new FormData(event.currentTarget).get('search')).trim();
     router.push(term ? `/?search=${encodeURIComponent(term)}#products` : '/');
   }
-  if (pathname.startsWith('/admin')) return null;
+  // The dashboards have their own menus.
+  if (pathname.startsWith('/admin') || pathname === '/shop' || pathname.startsWith('/shop/')) return null;
   const links = [
     ['/', 'Home'],
     ['/#products', 'Shop'],
     ['/#products', 'Deals'],
     ['/#products', 'New Arrivals'],
     ['/orders', 'Track Order'],
+    ['/open-shop', 'Open a Shop'],
   ];
   return (
     <>
@@ -56,7 +58,7 @@ export function Header() {
         <div className="masthead">
           <Logo />
           <form className="search" onSubmit={search}>
-            <input name="search" placeholder={t('Search products, brands and more…')} aria-label={t('Search products')} />
+            <input name="search" placeholder={t('Search products…')} aria-label={t('Search products')} />
             <button aria-label={t('Search')}><Icon name="search" /></button>
           </form>
           <div className="actions">
@@ -74,7 +76,7 @@ export function Header() {
           {links.map(([href, label]) => (
             <Link key={label} href={href} className={href === pathname ? 'on' : ''}>{t(label)}</Link>
           ))}
-          {user && user.role !== 'customer' && <Link href="/admin">{t('Dashboard')}</Link>}
+          {user?.role === 'admin' && <Link href="/admin">{t('Dashboard')}</Link>}
         </nav>
       </header>
     </>
@@ -100,7 +102,7 @@ export function Footer() {
             <p>{t('Your one-stop shop for quality products across every category. Live better with Viva.')}</p>
           </div>
           <div><strong>{t('Shop')}</strong><Link href="/#categories">{t('All Categories')}</Link><Link href="/#products">{t('New Arrivals')}</Link><Link href="/#products">{t('Deals')}</Link></div>
-          <div><strong>{t('Customer Service')}</strong><Link href="/orders">{t('Track Order')}</Link><Link href="/cart">{t('Your Cart')}</Link><Link href="/wishlist">{t('Wishlist')}</Link></div>
+          <div><strong>{t('Customer Service')}</strong><Link href="/orders">{t('Track Order')}</Link><Link href="/cart">{t('Your Cart')}</Link><Link href="/wishlist">{t('Wishlist')}</Link><Link href="/open-shop">{t('Open a Shop')}</Link></div>
           <div>
             <strong>{t('Newsletter')}</strong>
             <form onSubmit={(e) => { e.preventDefault(); setNote(t('Sign-up is not available yet.')); }}>

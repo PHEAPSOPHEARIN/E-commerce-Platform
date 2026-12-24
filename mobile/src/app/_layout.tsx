@@ -10,6 +10,7 @@ function Screens() {
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="product/[id]" options={{ title: t('Product') }} />
       <Stack.Screen name="checkout" options={{ title: t('Checkout') }} />
+      <Stack.Screen name="order/[number]" options={{ title: t('Order') }} />
       <Stack.Screen name="login" options={{ title: t('Log in'), presentation: 'modal' }} />
     </Stack>
   );

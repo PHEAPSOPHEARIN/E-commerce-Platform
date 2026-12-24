@@ -34,7 +34,7 @@ export default function Shop() {
       data={products}
       numColumns={2}
       columnWrapperStyle={{ gap: 12 }}
-      keyExtractor={(product) => String(product.id)}
+      keyExtractor={(product) => product.id}
       onRefresh={() => setReload(reload + 1)}
       refreshing={false}
       ListHeaderComponent={
@@ -53,8 +53,10 @@ export default function Shop() {
           <View style={styles.picture}><Text style={styles.letter}>{item.name[0]}</Text></View>
           <Text style={styles.bold} numberOfLines={1}>{item.name}</Text>
           <Text style={styles.muted}>{item.category}</Text>
-          <Text style={styles.price}>{money(item.salePriceCents ?? item.priceCents)}</Text>
-          {item.salePriceCents !== null && <Text style={[styles.muted, styles.struck]}>{money(item.priceCents)}</Text>}
+          <Text style={styles.price}>
+            {item.priceCents === item.maxPriceCents ? money(item.priceCents) : t('From {price}', { price: money(item.priceCents) })}
+          </Text>
+          {!item.stock && <Text style={styles.muted}>{t('Sold out')}</Text>}
         </Pressable>
       )}
     />

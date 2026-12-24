@@ -5,11 +5,12 @@ import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { refuseOldLayout } from './database';
-import { PUBLIC_DIR } from './pricing';
+import { PUBLIC_DIR } from './products';
 
 async function bootstrap() {
   await refuseOldLayout();
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // rawBody: payment signatures are checked against the exact bytes received.
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
   // Product photos: backend/public/img/buds.jpg is served at /img/buds.jpg.
   app.useStaticAssets(PUBLIC_DIR);
   app.setGlobalPrefix('api');

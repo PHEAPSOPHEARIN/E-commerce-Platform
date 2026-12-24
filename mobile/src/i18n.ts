@@ -9,6 +9,36 @@ export const setLanguage = (next: Lang) => {
 };
 
 const KM: Record<string, string> = {
+  // Paying for an order
+  Order: 'ការបញ្ជាទិញ',
+  'Sold by {shop}': 'លក់ដោយ {shop}',
+  'View order': 'មើលការបញ្ជាទិញ',
+  'Pay now': 'បង់ប្រាក់ឥឡូវនេះ',
+  'Pay by QR code': 'បង់ប្រាក់តាម QR កូដ',
+  'Pay by bank transfer': 'បង់ប្រាក់តាមការផ្ទេរធនាគារ',
+  'Scan with your banking app, enter the exact amount, then upload the receipt below.': 'ស្កេនដោយកម្មវិធីធនាគារ បញ្ចូលចំនួនប្រាក់ឱ្យត្រឹមត្រូវ រួចបញ្ចូលបង្កាន់ដៃខាងក្រោម។',
+  'On this phone: save the QR code with a screenshot, then open it from your banking app.': 'លើទូរស័ព្ទនេះ៖ ថតអេក្រង់ QR កូដ រួចបើកវាពីកម្មវិធីធនាគាររបស់អ្នក។',
+  Bank: 'ធនាគារ',
+  'Account name': 'ឈ្មោះគណនី',
+  'Account number': 'លេខគណនី',
+  'Amount to transfer': 'ចំនួនប្រាក់ត្រូវផ្ទេរ',
+  'Order number': 'លេខការបញ្ជាទិញ',
+  'The shop has not added its bank account yet. Please contact the shop.': 'ហាងមិនទាន់បានបញ្ចូលគណនីធនាគារទេ។ សូមទាក់ទងហាង។',
+  'Time left to pay: {hours} h {minutes} min': 'ពេលនៅសល់ដើម្បីបង់ប្រាក់៖ {hours} ម៉ោង {minutes} នាទី',
+  'The time to pay is over. This order will be cancelled.': 'ផុតពេលបង់ប្រាក់ហើយ។ ការបញ្ជាទិញនេះនឹងត្រូវបោះបង់។',
+  'Never share your bank password, PIN or OTP with anyone.': 'កុំប្រាប់ពាក្យសម្ងាត់ធនាគារ លេខ PIN ឬ OTP ដល់អ្នកណាឡើយ។',
+  'Your slip is being checked. We will update this page.': 'បង្កាន់ដៃរបស់អ្នកកំពុងត្រូវបានពិនិត្យ។ ទំព័រនេះនឹងធ្វើបច្ចុប្បន្នភាព។',
+  'Your slip was not accepted: {reason}': 'បង្កាន់ដៃរបស់អ្នកមិនត្រូវបានទទួលយកទេ៖ {reason}',
+  'Payment received. Thank you!': 'បានទទួលប្រាក់ហើយ។ សូមអរគុណ!',
+  'Choose receipt photo': 'ជ្រើសរើសរូបបង្កាន់ដៃ',
+  'Send slip': 'ផ្ញើបង្កាន់ដៃ',
+  'Sending…': 'កំពុងផ្ញើ…',
+  'File too large': 'ឯកសារធំពេក',
+  'Send a JPG, PNG or WebP photo': 'សូមផ្ញើរូបភាព JPG, PNG ឬ WebP',
+  'This order can no longer be paid': 'ការបញ្ជាទិញនេះមិនអាចបង់ប្រាក់បានទៀតទេ',
+  'Your slip is already being checked': 'បង្កាន់ដៃរបស់អ្នកកំពុងត្រូវបានពិនិត្យ',
+  'Order not found': 'រកមិនឃើញការបញ្ជាទិញ',
+
   // Messages from the server
   'Something went wrong': 'មានបញ្ហាកើតឡើង',
   'Wrong email or password': 'អ៊ីមែល ឬពាក្យសម្ងាត់មិនត្រឹមត្រូវ',
@@ -29,6 +59,7 @@ const KM: Record<string, string> = {
   Product: 'ផលិតផល',
   Checkout: 'ទូទាត់ប្រាក់',
   'Log in': 'ចូលគណនី',
+  'Google sign-in failed': 'ការចូលដោយ Google បានបរាជ័យ',
   'Log out': 'ចាកចេញ',
   'Log in or register': 'ចូលគណនី ឬចុះឈ្មោះ',
 
@@ -55,9 +86,10 @@ const KM: Record<string, string> = {
   'Place order': 'បញ្ជាទិញ',
   'Log in to see your orders': 'ចូលគណនីដើម្បីមើលការបញ្ជាទិញ',
   'No orders yet.': 'មិនទាន់មានការបញ្ជាទិញនៅឡើយទេ។',
-  'Order #{id}': 'ការបញ្ជាទិញ #{id}',
-  pending: 'រង់ចាំ',
-  confirmed: 'បានបញ្ជាក់',
+  'Order {number}': 'ការបញ្ជាទិញ {number}',
+  pending_payment: 'រង់ចាំការបង់ប្រាក់',
+  paid: 'បានបង់ប្រាក់',
+  refunded: 'បានសងប្រាក់វិញ',
   shipped: 'បានផ្ញើចេញ',
   delivered: 'បានប្រគល់',
   cancelled: 'បានបោះបង់',
@@ -70,6 +102,22 @@ const KM: Record<string, string> = {
   'I already have an account': 'ខ្ញុំមានគណនីរួចហើយ',
   'Create an account': 'បង្កើតគណនីថ្មី',
 
+  // Variants and addresses
+  'From {price}': 'ចាប់ពី {price}',
+  'Choose one': 'ជ្រើសរើសមួយ',
+  '{price} each': '{price} ក្នុងមួយ',
+  Subtotal: 'សរុបរង',
+  Shipping: 'ថ្លៃដឹកជញ្ជូន',
+  'Log in to check out': 'ចូលគណនីដើម្បីទូទាត់ប្រាក់',
+  'A new address': 'អាសយដ្ឋានថ្មី',
+  'Street and house number': 'ផ្លូវ និងផ្ទះលេខ',
+  'Address line 2 (optional)': 'អាសយដ្ឋានបន្ថែម (មិនចាំបាច់)',
+  'City or province': 'ក្រុង ឬខេត្ត',
+  'Postcode (optional)': 'លេខកូដប្រៃសណីយ៍ (មិនចាំបាច់)',
+  'Country code': 'លេខកូដប្រទេស',
+  'Please fill in the address': 'សូមបំពេញអាសយដ្ឋានឱ្យបានគ្រប់គ្រាន់',
+  'Address not found': 'រកមិនឃើញអាសយដ្ឋាន',
+
   'Cannot reach the server at {url}': 'មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេ {url} បានទេ',
 };
 
@@ -79,9 +127,20 @@ const PATTERNS: [RegExp, string][] = [
   [/^Not enough stock for (.+)$/, 'ស្តុកមិនគ្រប់គ្រាន់សម្រាប់ $1'],
 ];
 
+/** English for the words the API sends. */
+const EN: Record<string, string> = {
+  pending_payment: 'Awaiting payment',
+  paid: 'Paid',
+  shipped: 'Shipped',
+  delivered: 'Delivered',
+  cancelled: 'Cancelled',
+  refunded: 'Refunded',
+};
+
 /** Translates `text`, then fills in {placeholders}. */
 export function t(text: string, values: Record<string, string | number> = {}): string {
   let found = text;
+  if (lang === 'en' && Object.prototype.hasOwnProperty.call(EN, text)) found = EN[text];
   if (lang === 'km') {
     if (Object.prototype.hasOwnProperty.call(KM, text)) found = KM[text];
     else {

@@ -8,46 +8,63 @@ import {
   ExecutionContext,
   ForbiddenException,
   Get,
+  Headers,
   HttpCode,
   Injectable,
-  mixin,
   Post,
+  ServiceUnavailableException,
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { Transform } from 'class-transformer';
 import { IsEmail, IsString, MaxLength, MinLength } from 'class-validator';
 import * as bcrypt from 'bcryptjs';
-import { DataSource } from 'typeorm';
-import { loadPrincipal, PermissionName, Principal, publicUser } from './access';
-import { Role, RoleUser, User } from './entities';
-import { isDuplicate, Trim } from './input';
+import { OAuth2Client } from 'google-auth-library';
+import { DataSource, LessThan } from 'typeorm';
+import { mergeGuestCart } from './cart-store';
+import { AuthToken, User } from './entities';
+import { hashToken, isDuplicate, newToken, Trim } from './input';
+
+const bearer = (header: unknown) => {
+  const [scheme, token] = String(header ?? '').split(' ');
+  return scheme === 'Bearer' && token ? token : null;
+};
+
+/** Looks up the session. Roles are read each time, so changes apply immediately. */
+async function sessionUser(db: DataSource, header: unknown): Promise<User> {
+  const token = bearer(header);
+  if (!token) throw new UnauthorizedException('Please log in');
+  const session = await db.manager.findOne(AuthToken, {
+    where: { tokenHash: hashToken(token), kind: 'session' },
+    relations: { user: true },
+  });
+  if (!session || session.expiresAt <= new Date()) throw new UnauthorizedException('Please log in again');
+  return session.user;
+}
 
 @Injectable()
 export class AuthGuard implements CanActivate {
-  constructor(
-    private readonly jwt: JwtService,
-    @InjectDataSource() private readonly db: DataSource,
-  ) {}
+  constructor(@InjectDataSource() private readonly db: DataSource) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest();
-    const [scheme, token] = (request.headers.authorization ?? '').split(' ');
-    if (scheme !== 'Bearer' || !token) throw new UnauthorizedException('Please log in');
+    request.user = await sessionUser(this.db, request.headers.authorization);
+    return true;
+  }
+}
 
-    let id: number;
-    try {
-      id = (await this.jwt.verifyAsync<{ sub: number }>(token)).sub;
-    } catch {
-      throw new UnauthorizedException('Please log in again');
+/** Visitors may pass. A token that is sent must still be valid. */
+@Injectable()
+export class OptionalAuthGuard implements CanActivate {
+  constructor(@InjectDataSource() private readonly db: DataSource) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const request = context.switchToHttp().getRequest();
+    if (request.headers.authorization) {
+      request.user = await sessionUser(this.db, request.headers.authorization);
     }
-    // Read the user each time so role changes apply immediately.
-    const user = await loadPrincipal(this.db.manager, id);
-    if (!user) throw new UnauthorizedException('Please log in again');
-    request.user = user;
     return true;
   }
 }
@@ -56,7 +73,7 @@ export class AuthGuard implements CanActivate {
 export class AdminRoleGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     if (context.switchToHttp().getRequest().user?.role !== 'admin') {
-      throw new ForbiddenException('Admin only');
+      throw new ForbiddenException({ statusCode: 403, code: 'not_admin', message: 'Admin only' });
     }
     return true;
   }
@@ -65,26 +82,8 @@ export class AdminRoleGuard implements CanActivate {
 export const LoggedIn = () => applyDecorators(UseGuards(AuthGuard));
 export const AdminOnly = () => applyDecorators(UseGuards(AuthGuard, AdminRoleGuard));
 
-/** Lets in admins, and staff whose role has the permission (any staff if none is named). */
-function permissionGuard(permission?: PermissionName) {
-  @Injectable()
-  class PermissionGuard implements CanActivate {
-    canActivate(context: ExecutionContext): boolean {
-      const user: Principal | undefined = context.switchToHttp().getRequest().user;
-      if (user?.role === 'admin') return true;
-      if (user?.role === 'staff' && (!permission || user.permissions.has(permission))) return true;
-      throw new ForbiddenException('You do not have permission to do this');
-    }
-  }
-  return mixin(PermissionGuard);
-}
-
-export const Can = (permission: PermissionName) =>
-  applyDecorators(UseGuards(AuthGuard, permissionGuard(permission)));
-export const StaffOnly = () => applyDecorators(UseGuards(AuthGuard, permissionGuard()));
-
 export const CurrentUser = createParamDecorator(
-  (_: unknown, context: ExecutionContext): Principal => context.switchToHttp().getRequest().user,
+  (_: unknown, context: ExecutionContext): User => context.switchToHttp().getRequest().user,
 );
 
 const normalizeEmail = ({ value }: { value: unknown }) =>
@@ -109,31 +108,84 @@ class RegisterDto extends LoginDto {
   name: string;
 }
 
+class GoogleDto {
+  /** The signed token that Google's button gives the website. */
+  @IsString()
+  @MaxLength(5000)
+  credential: string;
+}
+
+export interface GoogleProfile {
+  id: string;
+  email: string;
+  name: string;
+  /** Google runs this mailbox (Gmail or Google Workspace). */
+  authoritative: boolean;
+}
+
+/** Matches no password, so the account can only be opened through Google. */
+const NO_PASSWORD = '!';
+
+/** Finds, links or creates the account for a Google profile. Returns the user's id. */
+export function signInWithGoogle(db: DataSource, { id, email, name, authoritative }: GoogleProfile) {
+  return db.transaction(async (tx) => {
+    const linked = await tx.findOneBy(User, { googleId: id });
+    if (linked) return linked.id;
+
+    const same = await tx.findOneBy(User, { email });
+    if (!same) {
+      const { identifiers } = await tx.insert(User, { email, name, googleId: id, passwordHash: NO_PASSWORD });
+      return identifiers[0].id as string;
+    }
+    if (same.role === 'admin' || !authoritative) {
+      throw new ConflictException('This email already has an account. Log in with your password.');
+    }
+    // Registering never proved who owns the email, and Google just did. Whoever
+    // chose the old password is logged out and can no longer use it.
+    await tx.update(User, same.id, { googleId: id, passwordHash: NO_PASSWORD });
+    await tx.delete(AuthToken, { userId: same.id });
+    return same.id;
+  });
+}
+
+/** Checks Google's signature, that the token was made for this website, and that it is current. */
+async function googleProfile(credential: string, clientId: string): Promise<GoogleProfile> {
+  const refused = new UnauthorizedException('Google sign-in failed');
+  const payload = await new OAuth2Client()
+    .verifyIdToken({ idToken: credential, audience: clientId })
+    .then((ticket) => ticket.getPayload())
+    .catch((error) => {
+      console.error('Google sign-in:', error.message);
+      throw refused;
+    });
+  if (!payload?.email || !payload.email_verified) throw refused;
+  const email = payload.email.toLowerCase();
+  return {
+    id: payload.sub,
+    email,
+    name: (payload.name || email.split('@')[0]).slice(0, 100),
+    authoritative: email.endsWith('@gmail.com') || !!payload.hd,
+  };
+}
+
 @Controller('auth')
 export class AuthController {
-  constructor(
-    private readonly jwt: JwtService,
-    @InjectDataSource() private readonly db: DataSource,
-  ) {}
+  constructor(@InjectDataSource() private readonly db: DataSource) {}
 
   @Post('register')
   @UseGuards(ThrottlerGuard)
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
-  async register(@Body() dto: RegisterDto) {
+  async register(@Body() dto: RegisterDto, @Headers('x-cart-token') cartToken?: string) {
     const taken = new ConflictException('This email is already registered');
     if (await this.db.manager.existsBy(User, { email: dto.email })) throw taken;
-    const [firstName, ...rest] = dto.name.split(/\s+/);
     const passwordHash = await bcrypt.hash(dto.password, 12);
     try {
-      const id = await this.db.transaction(async (tx) => {
-        const user = await tx.save(
-          tx.create(User, { email: dto.email, firstName, lastName: rest.join(' '), passwordHash }),
-        );
-        const role = await tx.findOneByOrFail(Role, { name: 'customer' });
-        await tx.insert(RoleUser, { userId: user.id, roleId: role.id });
-        return user.id;
+      const { identifiers } = await this.db.manager.insert(User, {
+        email: dto.email,
+        name: dto.name,
+        passwordHash,
       });
-      return this.session(id);
+      return this.startSession(identifiers[0].id, cartToken);
     } catch (error) {
       // Two sign-ups at once both pass the check above; the unique column stops the second.
       if (isDuplicate(error)) throw taken;
@@ -145,27 +197,60 @@ export class AuthController {
   @HttpCode(200)
   @UseGuards(ThrottlerGuard)
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  async login(@Body() dto: LoginDto) {
+  async login(@Body() dto: LoginDto, @Headers('x-cart-token') cartToken?: string) {
     const found = await this.db.manager.findOne(User, {
-      where: { email: dto.email, isActive: true },
+      where: { email: dto.email },
       select: { id: true, passwordHash: true },
     });
     if (!found || !(await bcrypt.compare(dto.password, found.passwordHash))) {
       throw new UnauthorizedException('Wrong email or password');
     }
-    return this.session(found.id);
+    return this.startSession(found.id, cartToken);
+  }
+
+  /** What the website needs to show Google's button. Null while it is not set up. */
+  @Get('google')
+  googleSettings() {
+    return { clientId: process.env.GOOGLE_CLIENT_ID || null };
+  }
+
+  @Post('google')
+  @HttpCode(200)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  async google(@Body() dto: GoogleDto, @Headers('x-cart-token') cartToken?: string) {
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    if (!clientId) throw new ServiceUnavailableException('Google sign-in is not set up');
+    const profile = await googleProfile(dto.credential, clientId);
+    return this.startSession(await signInWithGoogle(this.db, profile), cartToken);
+  }
+
+  @Post('logout')
+  @HttpCode(204)
+  @LoggedIn()
+  async logout(@Headers('authorization') header: string) {
+    await this.db.manager.delete(AuthToken, { tokenHash: hashToken(bearer(header)!) });
   }
 
   @Get('me')
   @LoggedIn()
-  me(@CurrentUser() user: Principal) {
-    return publicUser(user);
+  me(@CurrentUser() user: User) {
+    return user;
   }
 
-  private async session(id: number) {
-    return {
-      token: await this.jwt.signAsync({ sub: id }),
-      user: publicUser((await loadPrincipal(this.db.manager, id))!),
-    };
+  private async startSession(userId: string, cartToken?: string) {
+    const token = newToken();
+    const days = Number(process.env.SESSION_DAYS || 7);
+    await this.db.transaction(async (tx) => {
+      await tx.delete(AuthToken, { userId, expiresAt: LessThan(new Date()) });
+      await tx.insert(AuthToken, {
+        userId,
+        kind: 'session',
+        tokenHash: hashToken(token),
+        expiresAt: new Date(Date.now() + days * 86_400_000),
+      });
+      if (cartToken) await mergeGuestCart(tx, userId, cartToken);
+    });
+    return { token, user: await this.db.manager.findOneByOrFail(User, { id: userId }) };
   }
 }

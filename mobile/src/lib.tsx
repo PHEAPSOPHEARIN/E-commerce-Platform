@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
+import { fetch as expoFetch } from 'expo/fetch';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
 import type { AuthResponse, Cart, User } from '../../packages/shared/types';
@@ -11,25 +12,37 @@ const API = process.env.EXPO_PUBLIC_API_URL ?? `http://${host}:4000/api`;
 
 export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const token = await AsyncStorage.getItem('token');
+  // Names the cart of a visitor who has not logged in.
+  const cartToken = await AsyncStorage.getItem('cartToken');
+  // A file upload sends its own content type. Expo's fetch can send a file from the phone.
+  const upload = body instanceof FormData;
+  const send = (upload ? expoFetch : fetch) as typeof fetch;
   let response: Response;
   try {
-    response = await fetch(API + path, {
+    response = await send(API + path, {
       method,
       headers: {
-        ...(body ? { 'Content-Type': 'application/json' } : {}),
+        ...(body && !upload ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(cartToken ? { 'X-Cart-Token': cartToken } : {}),
       },
-      body: body ? JSON.stringify(body) : undefined,
+      body: upload ? body : body ? JSON.stringify(body) : undefined,
     });
   } catch {
     throw new Error(t('Cannot reach the server at {url}', { url: API }));
   }
   const data = await response.json().catch(() => null);
   if (!response.ok) throw new Error([data?.message ?? 'Something went wrong'].flat().map((message) => t(String(message))).join(', '));
+  if (data?.cartToken) await AsyncStorage.setItem('cartToken', data.cartToken);
   return data as T;
 }
 
+/** The server names itself "localhost" in photo addresses, which a phone cannot open. */
+export const reachable = (url: string) => url.replace('//localhost:', `//${host}:`);
+
 export const money = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+/** "M / White" */
+export const optionText = (options: Record<string, string>) => Object.values(options).join(' / ');
 
 interface Store {
   user: User | null;
@@ -40,13 +53,13 @@ interface Store {
   lang: Lang;
   switchLanguage: () => void;
 }
-const empty: Cart = { items: [], totalCents: 0 };
+export const emptyCart: Cart = { items: [], subtotalCents: 0, shippingCents: 0, totalCents: 0 };
 const StoreContext = createContext<Store>(null!);
 export const useStore = () => useContext(StoreContext);
 
 export function Provider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [cart, setCart] = useState<Cart>(empty);
+  const [cart, setCart] = useState<Cart>(emptyCart);
 
   // Khmer unless this phone chose English before. Screens redraw because they read the store.
   const [lang, setLang] = useState<Lang>('km');
@@ -61,26 +74,32 @@ export function Provider({ children }: { children: ReactNode }) {
   }, [lang]);
 
   const signOut = useCallback(async () => {
+    // Ends the session on the server too; it does not matter if it already ended.
+    await api('/auth/logout', 'POST').catch(() => {});
     await AsyncStorage.removeItem('token');
     setUser(null);
-    setCart(empty);
+    setCart(emptyCart);
   }, []);
   const signIn = useCallback(async (session: AuthResponse) => {
     await AsyncStorage.setItem('token', session.token);
+    // The server moved the guest cart into the account.
+    await AsyncStorage.removeItem('cartToken');
     setUser(session.user);
     setCart(await api<Cart>('/cart'));
   }, []);
 
   useEffect(() => {
-    AsyncStorage.getItem('token').then(async (token) => {
-      if (!token) return;
-      try {
-        setUser(await api<User>('/auth/me'));
-        setCart(await api<Cart>('/cart'));
-      } catch {
-        await signOut();
+    async function start() {
+      if (await AsyncStorage.getItem('token')) {
+        try {
+          setUser(await api<User>('/auth/me'));
+        } catch {
+          await signOut();
+        }
       }
-    });
+      setCart(await api<Cart>('/cart'));
+    }
+    start().catch(() => {});
   }, [signOut]);
 
   return <StoreContext.Provider value={{ user, cart, setCart, signIn, signOut, lang, switchLanguage }}>{children}</StoreContext.Provider>;
@@ -115,7 +134,6 @@ export const styles = StyleSheet.create({
   bold: { fontWeight: '700' },
   muted: { color: colors.muted },
   price: { fontWeight: '800', fontSize: 17 },
-  struck: { textDecorationLine: 'line-through' },
   error: { color: '#B91C1C' },
   input: { borderWidth: 1, borderColor: colors.edge, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 11, fontSize: 15 },
   button: { backgroundColor: colors.ink, borderColor: colors.ink, borderWidth: 1, borderRadius: 8, paddingVertical: 12, paddingHorizontal: 16, alignItems: 'center' },

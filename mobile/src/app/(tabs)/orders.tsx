@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import type { Order, Page } from '../../../../packages/shared/types';
 import { date, t } from '../../i18n';
-import { api, Button, money, styles, useStore } from '../../lib';
+import { api, Button, money, optionText, styles, useStore } from '../../lib';
 
 export default function Orders() {
   const { user } = useStore();
@@ -26,14 +26,20 @@ export default function Orders() {
       {orders.map((order) => (
         <View style={styles.card} key={order.id}>
           <View style={styles.row}>
-            <Text style={styles.bold}>{t('Order #{id}', { id: order.id })}</Text>
+            <Text style={styles.bold}>{t('Order {number}', { number: order.number })}</Text>
             <Text>{t(order.status)}</Text>
           </View>
-          <Text>{order.items.map((i) => `${i.name} × ${i.quantity}`).join(', ')}</Text>
+          {order.shopName ? <Text style={styles.muted}>{t('Sold by {shop}', { shop: order.shopName })}</Text> : null}
+          <Text>{order.items.map((i) => `${[i.name, optionText(i.options)].filter(Boolean).join(' ')} × ${i.quantity}`).join(', ')}</Text>
           <View style={styles.row}>
             <Text style={styles.muted}>{date(order.createdAt)}</Text>
             <Text style={styles.price}>{money(order.totalCents)}</Text>
           </View>
+          <Button
+            light={order.status !== 'pending_payment'}
+            label={t(order.status === 'pending_payment' ? 'Pay now' : 'View order')}
+            onPress={() => router.push({ pathname: '/order/[number]', params: { number: order.number } })}
+          />
         </View>
       ))}
     </ScrollView>

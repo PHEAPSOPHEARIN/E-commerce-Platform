@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { Order, Page } from '../../../packages/shared/types';
 import { date, t } from '../i18n';
-import { api, money, useStore } from '../lib';
+import { api, money, optionText, useStore } from '../lib';
 
 export default function OrdersPage() {
   const { user, ready } = useStore();
@@ -25,12 +25,14 @@ export default function OrdersPage() {
       {orders?.map((order) => (
         <div className="box row" key={order.id}>
           <div>
-            <strong>{t('Order #{id}', { id: order.id })}</strong> · {t(order.status)}
+            <Link href={`/orders/${order.number}`}><strong>{t('Order {number}', { number: order.number })}</strong></Link> · {t(order.status)}
+            {order.shopName && <> · {t('Sold by {shop}', { shop: order.shopName })}</>}
             <div className="muted">
-              {date(order.createdAt)} · {order.items.map((i) => `${i.name} × ${i.quantity}`).join(', ')}
+              {date(order.createdAt)} · {order.items.map((i) => `${[i.name, optionText(i.options)].filter(Boolean).join(' ')} × ${i.quantity}`).join(', ')}
             </div>
           </div>
           <span className="price">{money(order.totalCents)}</span>
+          {order.status === 'pending_payment' && <Link className="button" href={`/orders/${order.number}`}>{t('Pay now')}</Link>}
         </div>
       ))}
     </>

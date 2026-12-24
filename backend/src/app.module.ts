@@ -1,16 +1,17 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule, ConfigService } from '@nestjs/config';
-import { JwtModule } from '@nestjs/jwt';
+import { ConfigModule } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { AuthController, AuthGuard } from './auth';
+import { AuthController, AuthGuard, OptionalAuthGuard } from './auth';
 import { CartController } from './cart';
-import { BrandsController, CategoriesController } from './catalog';
+import { CategoriesController } from './categories';
+import { MyShopController, ShopGuard, ShopQrController } from './my-shop';
 import { databaseOptions } from './database';
-import { OrdersController } from './orders';
+import { AddressesController, OrdersController } from './orders';
+import { PaymentsController } from './payments';
 import { ProductsController } from './products';
-import { PromotionsController } from './promotions';
-import { RolesController } from './roles';
+import { AdminShopApplicationsController, ShopApplicationsController } from './shop-applications';
+import { AdminPaymentsController, ExpiredOrdersJob, OrderPaymentController, SlipsController } from './slip-payments';
 import { UsersController } from './users';
 
 @Module({
@@ -18,29 +19,25 @@ import { UsersController } from './users';
     ConfigModule.forRoot({ isGlobal: true }),
     TypeOrmModule.forRootAsync({ useFactory: () => databaseOptions() }),
     ThrottlerModule.forRoot([{ limit: 100, ttl: 60_000 }]),
-    JwtModule.registerAsync({
-      global: true,
-      inject: [ConfigService],
-      useFactory: (config: ConfigService) => {
-        const secret = config.get<string>('JWT_SECRET');
-        if (!secret || secret.length < 32) {
-          throw new Error('JWT_SECRET in .env must be at least 32 characters');
-        }
-        return { secret, signOptions: { expiresIn: config.get('JWT_EXPIRES_IN') ?? '7d' } };
-      },
-    }),
   ],
   controllers: [
     AuthController,
+    UsersController,
+    AddressesController,
+    CategoriesController,
     ProductsController,
     CartController,
     OrdersController,
-    UsersController,
-    CategoriesController,
-    BrandsController,
-    PromotionsController,
-    RolesController,
+    PaymentsController,
+    // After OrdersController, whose /orders/mine must win over /orders/:number.
+    OrderPaymentController,
+    AdminPaymentsController,
+    SlipsController,
+    ShopApplicationsController,
+    AdminShopApplicationsController,
+    MyShopController,
+    ShopQrController,
   ],
-  providers: [AuthGuard],
+  providers: [AuthGuard, OptionalAuthGuard, ShopGuard, ExpiredOrdersJob],
 })
 export class AppModule {}

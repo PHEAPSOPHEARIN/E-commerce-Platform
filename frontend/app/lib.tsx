@@ -9,38 +9,46 @@ const API = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api';
 
 export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const token = localStorage.getItem('token');
+  // Names the cart of a visitor who has not logged in.
+  const cartToken = localStorage.getItem('cartToken');
+  // A file upload sends its own content type.
+  const upload = body instanceof FormData;
   let response: Response;
   try {
     response = await fetch(API + path, {
       method,
       headers: {
-        ...(body ? { 'Content-Type': 'application/json' } : {}),
+        ...(body && !upload ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(cartToken ? { 'X-Cart-Token': cartToken } : {}),
       },
-      body: body ? JSON.stringify(body) : undefined,
+      body: upload ? body : body ? JSON.stringify(body) : undefined,
     });
   } catch {
     throw new Error(t('Cannot reach the server. Is the API running?'));
   }
   const data = await response.json().catch(() => null);
   if (!response.ok) throw new Error([data?.message ?? 'Something went wrong'].flat().map((message) => t(String(message))).join(', '));
+  if (data?.cartToken) localStorage.setItem('cartToken', data.cartToken);
   return data as T;
 }
 
 export const money = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+/** "M / White" */
+export const optionText = (options: Record<string, string>) => Object.values(options).join(' / ');
 
 interface Store {
   user: User | null;
   ready: boolean;
   cart: Cart;
-  wishlist: number[];
-  toggleWish: (productId: number) => void;
+  wishlist: string[];
+  toggleWish: (productId: string) => void;
   setCart: (cart: Cart) => void;
   signIn: (session: AuthResponse) => void;
   signOut: () => void;
   switchLanguage: () => void;
 }
-const empty: Cart = { items: [], totalCents: 0 };
+const empty: Cart = { items: [], subtotalCents: 0, shippingCents: 0, totalCents: 0 };
 const StoreContext = createContext<Store>(null!);
 export const useStore = () => useContext(StoreContext);
 
@@ -48,8 +56,7 @@ export function Provider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
   const [cart, setCart] = useState<Cart>(empty);
-
-  const [wishlist, setWishlist] = useState<number[]>([]);
+  const [wishlist, setWishlist] = useState<string[]>([]);
 
   // Khmer unless this browser chose English before.
   const [lang, setLang] = useState<Lang>('km');
@@ -70,10 +77,10 @@ export function Provider({ children }: { children: ReactNode }) {
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem('wishlist') ?? '[]');
-      if (Array.isArray(saved)) setWishlist(saved.filter(Number.isInteger));
+      if (Array.isArray(saved)) setWishlist(saved.filter((id) => typeof id === 'string'));
     } catch {}
   }, []);
-  const toggleWish = useCallback((id: number) => {
+  const toggleWish = useCallback((id: string) => {
     setWishlist((list) => {
       const next = list.includes(id) ? list.filter((other) => other !== id) : [...list, id];
       localStorage.setItem('wishlist', JSON.stringify(next));
@@ -82,26 +89,35 @@ export function Provider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(() => {
+    // Ends the session on the server too; it does not matter if it already ended.
+    api('/auth/logout', 'POST').catch(() => {});
     localStorage.removeItem('token');
     setUser(null);
     setCart(empty);
   }, []);
   const signIn = useCallback((session: AuthResponse) => {
     localStorage.setItem('token', session.token);
+    // The server moved the guest cart into the account.
+    localStorage.removeItem('cartToken');
     setUser(session.user);
     api<Cart>('/cart').then(setCart).catch(() => {});
   }, []);
 
   useEffect(() => {
-    if (!localStorage.getItem('token')) return setReady(true);
-    Promise.all([api<User>('/auth/me'), api<Cart>('/cart')])
-      .then(([me, saved]) => {
-        setUser(me);
-        setCart(saved);
-      })
-      .catch(signOut)
+    async function start() {
+      if (localStorage.getItem('token')) {
+        try {
+          setUser(await api<User>('/auth/me'));
+        } catch {
+          localStorage.removeItem('token');
+        }
+      }
+      setCart(await api<Cart>('/cart'));
+    }
+    start()
+      .catch(() => {})
       .finally(() => setReady(true));
-  }, [signOut]);
+  }, []);
 
   return <StoreContext.Provider value={{ user, ready, cart, wishlist, toggleWish, setCart, signIn, signOut, switchLanguage }}>
     {/* A new key redraws every screen in the chosen language. */}
@@ -109,7 +125,7 @@ export function Provider({ children }: { children: ReactNode }) {
   </StoreContext.Provider>;
 }
 
-export function Picture({ product }: { product: Product }) {
+export function Picture({ product }: { product: Pick<Product, 'name' | 'imageUrl'> }) {
   return product.imageUrl ? (
     <img className="picture" src={product.imageUrl} alt={product.name} />
   ) : (
@@ -117,17 +133,12 @@ export function Picture({ product }: { product: Product }) {
   );
 }
 
-/** Adds one more of a product, or sends a visitor to the log in page. */
+/** Adds one more of a variant. Visitors can do this too. */
 export function useAddToCart() {
-  const { user, cart, setCart } = useStore();
-  const router = useRouter();
-  return async (product: Product) => {
-    if (!user) {
-      router.push('/login');
-      return;
-    }
-    const quantity = (cart.items.find((item) => item.productId === product.id)?.quantity ?? 0) + 1;
-    setCart(await api<Cart>('/cart/items', 'PUT', { productId: product.id, quantity }));
+  const { cart, setCart } = useStore();
+  return async (variantId: string) => {
+    const quantity = (cart.items.find((item) => item.variantId === variantId)?.quantity ?? 0) + 1;
+    setCart(await api<Cart>('/cart/items', 'PUT', { variantId, quantity }));
   };
 }
 
