@@ -3,6 +3,8 @@ dist/
 .next/
 .expo/
 .tmp/
+backend/private/
+backend/public/img/uploads/
 .env
 .env.local
 *.log
