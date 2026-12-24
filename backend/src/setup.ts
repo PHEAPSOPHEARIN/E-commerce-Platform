@@ -5,7 +5,7 @@ import 'dotenv/config';
 import * as bcrypt from 'bcryptjs';
 import { DataSource } from 'typeorm';
 import { databaseOptions, refuseOldLayout } from './database';
-import { User } from './entities';
+import { ShopApplication, User } from './entities';
 import { seed } from './seed';
 
 async function createDatabaseIfMissing() {
@@ -34,10 +34,18 @@ async function setup() {
   await refuseOldLayout();
   const db = await new DataSource({ ...databaseOptions(), synchronize: true }).initialize();
   try {
-    if (!(await db.manager.existsBy(User, { email }))) {
+    if (!(await db.manager.existsBy(User, [{ email }, { role: 'master' }]))) {
       const passwordHash = await bcrypt.hash(password, 12);
-      await db.manager.insert(User, { email, name: 'Admin', role: 'admin', passwordHash });
-      console.log(`Created admin account ${email}`);
+      await db.manager.insert(User, { email, name: 'Admin', role: 'master', passwordHash });
+      console.log(`Created master account ${email}`);
+    }
+    // Databases made before there were four roles.
+    if (!(await db.manager.existsBy(User, { role: 'master' }))) {
+      const { affected } = await db.manager.update(User, { email, role: 'admin' }, { role: 'master' });
+      if (affected) console.log(`${email} is now the master`);
+    }
+    for (const { userId } of await db.manager.findBy(ShopApplication, { status: 'approved' })) {
+      await db.manager.update(User, { id: userId, role: 'customer' }, { role: 'shop' });
     }
     if (await seed(db)) console.log('Added sample products');
     console.log('Setup finished');

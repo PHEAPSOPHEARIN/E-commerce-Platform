@@ -24,13 +24,15 @@ import * as bcrypt from 'bcryptjs';
 import { OAuth2Client } from 'google-auth-library';
 import { DataSource, LessThan } from 'typeorm';
 import { mergeGuestCart } from './cart-store';
-import { AuthToken, User } from './entities';
+import { AuthToken, isStaff, User } from './entities';
 import { hashToken, isDuplicate, newToken, Trim } from './input';
 
 const bearer = (header: unknown) => {
   const [scheme, token] = String(header ?? '').split(' ');
   return scheme === 'Bearer' && token ? token : null;
 };
+
+const blockedAccount = () => new ForbiddenException({ statusCode: 403, code: 'blocked', message: 'This account is blocked' });
 
 /** Looks up the session. Roles are read each time, so changes apply immediately. */
 async function sessionUser(db: DataSource, header: unknown): Promise<User> {
@@ -41,6 +43,7 @@ async function sessionUser(db: DataSource, header: unknown): Promise<User> {
     relations: { user: true },
   });
   if (!session || session.expiresAt <= new Date()) throw new UnauthorizedException('Please log in again');
+  if (session.user.blocked) throw blockedAccount();
   return session.user;
 }
 
@@ -72,8 +75,18 @@ export class OptionalAuthGuard implements CanActivate {
 @Injectable()
 export class AdminRoleGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
-    if (context.switchToHttp().getRequest().user?.role !== 'admin') {
+    if (!isStaff(context.switchToHttp().getRequest().user?.role)) {
       throw new ForbiddenException({ statusCode: 403, code: 'not_admin', message: 'Admin only' });
+    }
+    return true;
+  }
+}
+
+@Injectable()
+export class MasterRoleGuard implements CanActivate {
+  canActivate(context: ExecutionContext): boolean {
+    if (context.switchToHttp().getRequest().user?.role !== 'master') {
+      throw new ForbiddenException({ statusCode: 403, code: 'not_master', message: 'Master only' });
     }
     return true;
   }
@@ -82,6 +95,8 @@ export class AdminRoleGuard implements CanActivate {
 export const LoggedIn = () => applyDecorators(UseGuards(AuthGuard));
 export const AdminOnly = () => applyDecorators(UseGuards(AuthGuard, AdminRoleGuard));
 
+export const MasterOnly = () => applyDecorators(UseGuards(AuthGuard, MasterRoleGuard));
+
 export const CurrentUser = createParamDecorator(
   (_: unknown, context: ExecutionContext): User => context.switchToHttp().getRequest().user,
 );
@@ -89,7 +104,7 @@ export const CurrentUser = createParamDecorator(
 const normalizeEmail = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim().toLowerCase() : value;
 
-class LoginDto {
+export class LoginDto {
   @Transform(normalizeEmail)
   @IsEmail()
   email: string;
@@ -100,7 +115,7 @@ class LoginDto {
   password: string;
 }
 
-class RegisterDto extends LoginDto {
+export class RegisterDto extends LoginDto {
   @Trim()
   @IsString()
   @MinLength(1)
@@ -137,7 +152,7 @@ export function signInWithGoogle(db: DataSource, { id, email, name, authoritativ
       const { identifiers } = await tx.insert(User, { email, name, googleId: id, passwordHash: NO_PASSWORD });
       return identifiers[0].id as string;
     }
-    if (same.role === 'admin' || !authoritative) {
+    if (isStaff(same.role) || !authoritative) {
       throw new ConflictException('This email already has an account. Log in with your password.');
     }
     // Registering never proved who owns the email, and Google just did. Whoever
@@ -239,6 +254,7 @@ export class AuthController {
   }
 
   private async startSession(userId: string, cartToken?: string) {
+    if (await this.db.manager.existsBy(User, { id: userId, blocked: true })) throw blockedAccount();
     const token = newToken();
     const days = Number(process.env.SESSION_DAYS || 7);
     await this.db.transaction(async (tx) => {

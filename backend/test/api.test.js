@@ -684,6 +684,94 @@ test('a shop sells and is paid to its own QR code', async (t) => {
   });
 });
 
+test('roles', async (t) => {
+  // Logging in is rate limited, so this master is made in the database.
+  const boss = await account();
+  await db.query("UPDATE users SET role = 'master' WHERE id = $1", [boss.user.id]);
+  const { token: master, user } = boss;
+  const staff = await account();
+  const person = await account();
+  const give = (token, id, role) => call('PATCH', `/users/${id}/role`, { token, body: { role } });
+  const roleOf = async (who) => (await ok('GET', '/auth/me', { token: who.token })).role;
+
+  await t.test('the setup account is the master', async () => {
+    const [setupAccount] = await db.query('SELECT role FROM users WHERE email = $1', [env.ADMIN_EMAIL]);
+    assert.equal(setupAccount.role, 'master');
+  });
+
+  await t.test('an admin runs the dashboard but cannot change roles', async () => {
+    assert.equal((await give(master, staff.user.id, 'admin')).status, 200);
+    assert.equal((await call('GET', '/users', { token: staff.token })).status, 200);
+    assert.equal((await give(staff.token, person.user.id, 'admin')).data.code, 'not_master');
+    assert.equal((await give(staff.token, user.id, 'customer')).status, 403);
+    assert.equal((await give(master, user.id, 'customer')).status, 400);
+    assert.equal((await give(master, person.user.id, 'shop')).status, 400);
+  });
+
+  await t.test('approving a shop gives the shop role, and it stays', async () => {
+    const [application] = await db.query(
+      `INSERT INTO shop_applications (user_id, shop_name, name_key, phone, address, description)
+       VALUES ($1, 'Role Shop', 'role shop', '012345678', 'Street 2', 'Things') RETURNING id`,
+      [person.user.id],
+    );
+    assert.equal(await roleOf(person), 'customer');
+    await ok('POST', `/admin/shop-applications/${application.id}/approve`, { token: staff.token });
+    assert.equal(await roleOf(person), 'shop');
+    assert.equal((await call('GET', '/users', { token: person.token })).status, 403);
+    assert.equal((await give(master, person.user.id, 'customer')).data.role, 'shop');
+  });
+});
+
+test('the master manages users', async (t) => {
+  const boss = await account();
+  await db.query("UPDATE users SET role = 'master' WHERE id = $1", [boss.user.id]);
+  const staff = await account();
+  await db.query("UPDATE users SET role = 'admin' WHERE id = $1", [staff.user.id]);
+  const send = (method, url, body, token = boss.token) => call(method, url, { token, body });
+  const body = { name: 'Nary', email: 'nary@test.local', password: 'password-123', role: 'customer' };
+  let id;
+
+  await t.test('add and edit', async () => {
+    assert.equal((await send('POST', '/users', body, staff.token)).data.code, 'not_master');
+    const made = await send('POST', '/users', body);
+    assert.equal(made.status, 201);
+    assert.equal(made.data.passwordHash, undefined);
+    id = made.data.id;
+    assert.equal((await send('POST', '/users', body)).status, 409);
+    assert.equal((await send('PATCH', `/users/${id}`, { name: 'Nary S' })).data.name, 'Nary S');
+    assert.equal((await send('PATCH', `/users/${id}`, { email: boss.user.email })).status, 409);
+    assert.equal((await send('PATCH', `/users/${id}`, { role: 'master' })).status, 400);
+    assert.equal((await send('PATCH', `/users/${id}`, { name: 'x' }, staff.token)).status, 403);
+  });
+
+  await t.test('a blocked account is logged out and cannot log in', async () => {
+    const person = await account();
+    assert.equal((await send('PATCH', `/users/${person.user.id}/block`, { blocked: true })).data.blocked, true);
+    assert.equal((await call('GET', '/auth/me', { token: person.token })).status, 401);
+    // A second server, because the first one has used up its logins for this minute.
+    const other = spawn(process.execPath, ['dist/main.js'], { cwd: root, env: { ...env, PORT: '4098' } });
+    try {
+      await new Promise((resolve) => other.stdout.on('data', (chunk) => String(chunk).includes('API ready') && resolve()));
+      const response = await fetch('http://localhost:4098/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: person.user.email, password: 'password-123' }),
+      });
+      assert.equal((await response.json()).code, 'blocked');
+    } finally {
+      other.kill();
+    }
+  });
+
+  await t.test('delete, but never yourself or someone with a shop', async () => {
+    assert.equal((await send('DELETE', `/users/${id}`)).status, 204);
+    assert.equal((await send('DELETE', `/users/${id}`)).status, 404);
+    assert.equal((await send('DELETE', `/users/${boss.user.id}`)).status, 400);
+    const [owner] = await db.query("SELECT user_id AS id FROM shop_applications WHERE status = 'approved' LIMIT 1");
+    assert.equal((await send('DELETE', `/users/${owner.id}`)).status, 409);
+  });
+});
+
 test('Google sign-in', async (t) => {
   const { signInWithGoogle } = require('../dist/auth');
   const profile = (email, fields = {}) => ({ id: randomUUID(), email, name: 'Sok', authoritative: true, ...fields });

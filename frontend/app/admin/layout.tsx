@@ -16,7 +16,7 @@ const GROUPS: [string, Entry[]][] = [
     ['/admin/products', 'Product', 'box'],
     ['/admin/orders', 'Orders', 'cart'],
     ['/admin/payments', 'Payments', 'money'],
-    ['/admin/customers', 'Customers', 'users'],
+    ['/admin/customers', 'Users', 'users'],
     ['/admin/shops', 'Shop applications', 'store'],
   ]],
   ['Catalog', [['/admin/categories', 'Categories', 'tag']]],
@@ -32,7 +32,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   const findBox = useRef<HTMLInputElement>(null);
 
   // The API checks this too; the dashboard only hides what would fail.
-  const isAdmin = user?.role === 'admin';
+  const isAdmin = user?.role === 'admin' || user?.role === 'master';
 
   useEffect(() => setDark(localStorage.getItem('admin-theme') === 'dark'), []);
   useEffect(() => {

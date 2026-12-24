@@ -28,7 +28,7 @@ export default function LoginPage() {
     signIn(session);
     // Only known pages: an address from the URL could lead anywhere.
     const next = new URLSearchParams(window.location.search).get('next');
-    router.push(next && ['/checkout', '/open-shop', '/shop'].includes(next) ? next : session.user.role === 'admin' ? '/admin' : '/');
+    router.push(next && ['/checkout', '/open-shop', '/shop'].includes(next) ? next : { master: '/admin', admin: '/admin', shop: '/shop', customer: '/' }[session.user.role]);
   }
 
   return (

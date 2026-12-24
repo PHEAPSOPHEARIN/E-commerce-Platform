@@ -18,7 +18,9 @@ export const ORDER_STATUSES = ['pending_payment', 'paid', 'shipped', 'delivered'
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export const PRODUCT_STATUSES = ['draft', 'active', 'archived'] as const;
 export type ProductStatus = (typeof PRODUCT_STATUSES)[number];
-export type Role = 'customer' | 'admin';
+export type Role = 'customer' | 'shop' | 'admin' | 'master';
+/** Who may use the admin dashboard. Only a master changes roles. */
+export const isStaff = (role?: Role) => role === 'admin' || role === 'master';
 export type ShopStatus = 'pending' | 'approved' | 'rejected';
 export type PaymentStatus = 'pending' | 'submitted' | 'succeeded' | 'failed' | 'refunded';
 
@@ -54,7 +56,7 @@ function BelongsTo(target: () => Function, column: string, onDelete?: 'CASCADE')
 
 @Entity('users')
 @Check(`"email" = lower("email")`)
-@Check(`"role" IN ('customer', 'admin')`)
+@Check(`"role" IN ('customer', 'shop', 'admin', 'master')`)
 export class User {
   @Id() id: string;
   @Column({ type: 'text', unique: true }) email: string;
@@ -63,6 +65,8 @@ export class User {
   /** Set once the person has signed in with Google. */
   @Column({ type: 'text', nullable: true, unique: true, select: false }) googleId: string | null;
   @Column({ type: 'text', default: 'customer' }) role: Role;
+  /** A blocked account cannot log in. */
+  @Column({ default: false }) blocked: boolean;
   @Created() createdAt: Date;
   @Updated() updatedAt: Date;
 }

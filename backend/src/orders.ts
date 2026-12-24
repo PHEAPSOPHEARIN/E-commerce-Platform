@@ -277,7 +277,7 @@ export class OrdersController {
     return {
       products: await this.db.getRepository(Product).countBy({ status: 'active' }),
       orders: await orders.count(),
-      customers: await this.db.getRepository(User).countBy({ role: 'customer' }),
+      customers: await this.db.getRepository(User).countBy({ role: In(['customer', 'shop']) }),
       // Money for a shop's order goes to the shop, so it is counted apart.
       revenueCents: Number((await orders.sum('totalCents', { status: In(SOLD), shopId: IsNull() })) ?? 0),
       shopSalesCents: Number((await orders.sum('totalCents', { status: In(SOLD), shopId: Not(IsNull()) })) ?? 0),

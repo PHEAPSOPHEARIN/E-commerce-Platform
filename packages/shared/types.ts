@@ -2,13 +2,15 @@
 // these are erased at build time, so no app needs to bundle this folder.
 // Ids are UUIDs and money is in whole cents.
 
-export type Role = 'customer' | 'admin';
+export type Role = 'customer' | 'shop' | 'admin' | 'master';
 
 export interface User {
   id: string;
   email: string;
   name: string;
   role: Role;
+  /** A blocked account cannot log in. */
+  blocked: boolean;
   createdAt: string;
 }
 

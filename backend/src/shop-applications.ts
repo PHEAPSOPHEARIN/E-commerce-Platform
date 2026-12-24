@@ -123,12 +123,21 @@ export class AdminShopApplicationsController {
 
   private async answer(id: string, admin: User, change: { status: ShopStatus; rejectReason?: string }) {
     // Only a waiting application changes, so a second admin's answer does nothing.
-    const done = await this.db.manager.update(
-      ShopApplication,
-      { id, status: 'pending' },
-      { ...change, reviewedBy: admin.id, reviewedAt: new Date() },
-    );
-    if (done.affected) return;
+    const answered = await this.db.transaction(async (tx) => {
+      const done = await tx.update(
+        ShopApplication,
+        { id, status: 'pending' },
+        { ...change, reviewedBy: admin.id, reviewedAt: new Date() },
+      );
+      if (!done.affected) return false;
+      if (change.status === 'approved') {
+        const { userId } = await tx.findOneByOrFail(ShopApplication, { id });
+        // Staff who open a shop keep their own role.
+        await tx.update(User, { id: userId, role: 'customer' }, { role: 'shop' });
+      }
+      return true;
+    });
+    if (answered) return;
     if (!(await this.db.manager.existsBy(ShopApplication, { id }))) {
       throw problem(404, 'application_not_found', 'Application not found');
     }

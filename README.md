@@ -23,6 +23,11 @@ to `backend/public/img`.
 
 ## How it works
 
+- **Roles:** `customer`, `shop` (given when a shop application is approved),
+  `admin` (runs the dashboard) and `master` (an admin who also changes roles).
+  `npm run setup` makes the `ADMIN_EMAIL` account the master. On the Users page
+  the master adds, edits, blocks and deletes accounts. An account with orders
+  or a shop can be blocked but not deleted.
 - **Cart:** visitors can fill a cart before logging in. It moves into their
   account when they log in or register.
 - **Shops:** a logged-in customer applies on `/open-shop`; an admin approves or

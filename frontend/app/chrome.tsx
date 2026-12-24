@@ -76,7 +76,8 @@ export function Header() {
           {links.map(([href, label]) => (
             <Link key={label} href={href} className={href === pathname ? 'on' : ''}>{t(label)}</Link>
           ))}
-          {user?.role === 'admin' && <Link href="/admin">{t('Dashboard')}</Link>}
+          {(user?.role === 'admin' || user?.role === 'master') && <Link href="/admin">{t('Dashboard')}</Link>}
+          {user?.role === 'shop' && <Link href="/shop">{t('My shop')}</Link>}
         </nav>
       </header>
     </>
